@@ -9,7 +9,12 @@ export type {
   PharmacyStatusResult,
   ViewportBounds,
 } from "./model/types";
-export { TIME_OPTIONS, RADIUS_OPTIONS, DEFAULT_RADIUS, normalizeRadius } from "./model/types";
+export {
+  TIME_OPTIONS,
+  RADIUS_OPTIONS,
+  DEFAULT_RADIUS,
+  normalizeRadius,
+} from "./model/types";
 
 // API
 export { pharmacyApi } from "./api/pharmacy.api";
@@ -17,7 +22,6 @@ export { pharmacyApi } from "./api/pharmacy.api";
 // Hooks
 export { useProductCityPharmacies } from "./model/use-product-city";
 export {
-  fetchProductAction,
   queryMapAction,
   drillMapAction,
   queryNearbyAction,
@@ -43,9 +47,16 @@ export type {
   SearchActionItem,
   SearchActionResponse,
   DutyTime,
-} from "./api/product-actions.api";
-export { getPharmacyCanonicalPath, getPharmacyReference } from "./lib/public-url";
-export { PUBLIC_ID_PATTERN, PUBLIC_ID_SOURCE, isPublicPharmacyId } from "./lib/public-url";
+} from "./model/product-action-types";
+export {
+  getPharmacyCanonicalPath,
+  getPharmacyReference,
+} from "./lib/public-url";
+export {
+  PUBLIC_ID_PATTERN,
+  PUBLIC_ID_SOURCE,
+  isPublicPharmacyId,
+} from "./lib/public-url";
 export { actionDetailToPharmacy } from "./lib/action-detail-mapper";
 
 // UI
@@ -53,5 +64,10 @@ export { PharmacyCard } from "./ui/pharmacy-card";
 export { FrequentDutyBadge } from "./ui/frequent-duty-badge";
 
 // Lib
-export { getPharmacyStatus, formatPharmacyHours, getDutySummaryStatus, dutyPeriodsToPharmacyHours } from "./lib/status";
+export {
+  getPharmacyStatus,
+  formatPharmacyHours,
+  getDutySummaryStatus,
+  dutyPeriodsToPharmacyHours,
+} from "./lib/status";
 export { radiusToZoom } from "./lib/radius-to-zoom";

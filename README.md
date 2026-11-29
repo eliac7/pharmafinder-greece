@@ -59,7 +59,7 @@ This project is engineered with a focus on scalability, maintainability, and per
 
 ## 🏗️ Architecture
 
-The project follows the **Feature-Sliced Design (FSD)** methodology, ensuring a loosely coupled and highly cohesive codebase.
+The source is organized using **Feature-Sliced Design (FSD)** layers:
 
 ```
 src/
@@ -71,7 +71,39 @@ src/
 └── ...
 ```
 
-This structure allows for better scalability and easier refactoring as the application grows.
+Within a slice, separate responsibilities using `api`, `model`, `lib`, and `ui`.
+Higher layers compose lower layers; entity modules import their own files directly,
+rather than importing their own public barrel.
+
+The pharmacy list flow uses these boundaries:
+
+| Responsibility | Location |
+| --- | --- |
+| HTTP, anonymous-session bootstrap, proxy response decryption | `shared/api/product-client.ts` |
+| Typed domain request/response shapes | `entities/pharmacy/model/product-action-types.ts` |
+| Pharmacy endpoint calls | `entities/pharmacy/api/product-actions.api.ts` |
+| Cursor pagination and server cache | `entities/pharmacy/model/use-product-city.ts` |
+| URL filters, location-dependent nearby query | `features/find-pharmacies/model/use-product-nearby.ts` |
+| List interaction, pagination notifications, card reveal/map actions, drawer timers | `widgets/sidebar/model/` |
+| Coverage-aware presentation messages | `widgets/sidebar/lib/pharmacy-list-presentation.ts` |
+| List composition, cards, loading/error/empty presentation | `widgets/sidebar/ui/` |
+
+Keep server data in TanStack Query. The city list uses `useInfiniteQuery`, so
+loaded pages, refreshed cursors, and cancellations belong to the query cache.
+The list and map markers share its flattened result. Do not copy query items or
+cursors into component `useState`, or manually reset them in an effect when filters
+change. The query key identifies the city/time context, and its abort signal is
+forwarded to the endpoint call. Failed next-page requests retain the current list;
+intentional cancellations do not trigger failure notifications.
+
+Use purpose-specific hooks for stateful browser/UI behavior, pure functions for
+presentation rules, and components for rendering. Endpoint functions already form
+the service boundary; add another service layer only when it owns distinct logic.
+Avoid component hooks that merely move an unrelated bundle of responsibilities
+into another file. These conventions follow the official guidance for
+[React custom hooks](https://react.dev/learn/reusing-logic-with-custom-hooks),
+[TanStack infinite queries](https://tanstack.com/query/latest/docs/framework/react/guides/infinite-queries),
+and [FSD slices and segments](https://feature-sliced.design/docs/reference/slices-segments).
 
 ## 🧪 Quality & Testing
 

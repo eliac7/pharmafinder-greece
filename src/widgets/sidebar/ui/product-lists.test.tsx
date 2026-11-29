@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act } from "@testing-library/react";
+import { CancelledError } from "@tanstack/react-query";
 
 const mockRevealProductHandle = jest.fn();
 const mockSetProductPopupTarget = jest.fn();
 const mockNearbyQuery = jest.fn();
 const mockCityQuery = jest.fn();
+const mockFetchNextPage = jest.fn();
 
 const item = {
   handle: "opaque-list-handle",
@@ -41,18 +44,38 @@ const detail = {
 jest.mock("@/entities/pharmacy", () => ({
   ...jest.requireActual("@/entities/pharmacy/lib/status"),
   DEFAULT_RADIUS: 2,
-  normalizeRadius: (value: number) => ([2, 5, 10, 20].includes(value) ? value : 2),
+  normalizeRadius: (value: number) =>
+    [2, 5, 10, 20].includes(value) ? value : 2,
   TIME_OPTIONS: ["now", "today", "tomorrow"],
   formatPharmacyHours: () => "08:00 - 20:00",
-  getPharmacyStatus: () => ({ status: "open", statusColor: "", minutesUntilClose: null }),
-  getDutySummaryStatus: () => ({ status: "open", statusColor: "", minutesUntilClose: null }),
+  getPharmacyStatus: () => ({
+    status: "open",
+    statusColor: "",
+    minutesUntilClose: null,
+  }),
+  getDutySummaryStatus: () => ({
+    status: "open",
+    statusColor: "",
+    minutesUntilClose: null,
+  }),
   revealProductHandle: mockRevealProductHandle,
-  useProductCityPharmacies: () => mockCityQuery(),
+  useProductCityPharmacies: () => ({
+    hasNextPage: false,
+    isFetching: false,
+    isFetchingNextPage: false,
+    fetchNextPage: mockFetchNextPage,
+    ...mockCityQuery(),
+  }),
   queryCityAction: jest.fn(),
 }));
 
 jest.mock("@/features/find-pharmacies", () => ({
-  useProductNearbyPharmacies: () => mockNearbyQuery(),
+  useProductNearbyPharmacies: () => ({
+    radius: 2,
+    time: "now",
+    hasLocation: true,
+    ...mockNearbyQuery(),
+  }),
 }));
 
 jest.mock("nuqs", () => ({
@@ -62,19 +85,29 @@ jest.mock("nuqs", () => ({
 }));
 
 jest.mock("@/features/favorites", () => ({ FavoriteButton: () => null }));
-jest.mock("@/features/pharmacy-navigation", () => ({ PharmacyNavigationDialog: () => null }));
+jest.mock("@/features/pharmacy-navigation", () => ({
+  PharmacyNavigationDialog: () => null,
+}));
 jest.mock("@/features/locate-user", () => ({
   useLocationStore: () => ({ latitude: 37.98, longitude: 23.72 }),
+  useLocateMe: () => ({ locate: jest.fn(), isLoading: false }),
 }));
+
+jest.mock("sonner", () => ({ toast: { error: jest.fn() } }));
 jest.mock("@/features/locate-user/model/use-locate-me", () => ({
   useLocateMe: () => ({ locate: jest.fn(), isLoading: false }),
 }));
 jest.mock("@/shared/model/use-map-store", () => ({
   useMapStore: (selector: (state: unknown) => unknown) =>
-    selector({ flyTo: jest.fn(), setProductPopupTarget: mockSetProductPopupTarget }),
+    selector({
+      flyTo: jest.fn(),
+      setProductPopupTarget: mockSetProductPopupTarget,
+    }),
 }));
 jest.mock("@/shared/ui/scroll-area", () => ({
-  ScrollArea: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ScrollArea: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 jest.mock("@/shared/ui/sidebar", () => ({
   useSidebar: () => ({ isMobile: false, setSnapPoint: jest.fn() }),
@@ -91,14 +124,25 @@ describe("bounded v1 pharmacy lists", () => {
     jest.clearAllMocks();
     mockRevealProductHandle.mockResolvedValue(detail);
     mockNearbyQuery.mockReturnValue({
-      data: { items: [item], returned_count: 1, has_more: false, duty_coverage: { status: "fresh" } },
+      data: {
+        items: [item],
+        returned_count: 1,
+        has_more: false,
+        duty_coverage: { status: "fresh" },
+      },
       isLoading: false,
       isFetching: false,
       error: null,
       refetch: jest.fn(),
     });
     mockCityQuery.mockReturnValue({
-      data: { items: [item], returned_count: 1, has_more: false, next_cursor: null, duty_coverage: { status: "fresh" } },
+      data: {
+        items: [item],
+        returned_count: 1,
+        has_more: false,
+        next_cursor: null,
+        duty_coverage: { status: "fresh" },
+      },
       isLoading: false,
       error: null,
       refetch: jest.fn(),
@@ -123,5 +167,126 @@ describe("bounded v1 pharmacy lists", () => {
       expect(mockRevealProductHandle).toHaveBeenCalledWith(item.handle);
       expect(mockSetProductPopupTarget).toHaveBeenCalled();
     });
+  });
+
+  it.each(["partial", "unknown", "stale"])(
+    "does not certify an empty city list with %s coverage",
+    (status) => {
+      mockCityQuery.mockReturnValue({
+        data: { items: [], duty_coverage: { status } },
+        isLoading: false,
+        error: null,
+      });
+      render(<ProductCityList citySlug="athina" time="now" />);
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Η κάλυψη εφημεριών δεν έχει επιβεβαιωθεί πλήρως",
+      );
+      expect(
+        screen.queryByText("Δεν βρέθηκαν φαρμακεία για αυτή την επιλογή."),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(["partial", "unknown", "stale"])(
+    "does not certify an empty nearby list with %s coverage",
+    (status) => {
+      mockNearbyQuery.mockReturnValue({
+        data: { items: [], duty_coverage: { status } },
+        isLoading: false,
+        error: null,
+      });
+      render(<ProductNearbyList />);
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Η κάλυψη εφημεριών δεν έχει επιβεβαιωθεί πλήρως",
+      );
+      expect(
+        screen.queryByText(
+          "Δεν υπάρχουν εφημερεύοντα φαρμακεία σε ακτίνα 2km.",
+        ),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("retains confirmed empty messages for fresh coverage", () => {
+    mockCityQuery.mockReturnValue({
+      data: { items: [], duty_coverage: { status: "fresh" } },
+      isLoading: false,
+      error: null,
+    });
+    mockNearbyQuery.mockReturnValue({
+      data: { items: [], duty_coverage: { status: "fresh" } },
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <>
+        <ProductCityList citySlug="athina" time="now" />
+        <ProductNearbyList />
+      </>,
+    );
+    expect(
+      screen.getByText("Δεν βρέθηκαν φαρμακεία για αυτή την επιλογή."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Δεν υπάρχουν εφημερεύοντα φαρμακεία σε ακτίνα 2km."),
+    ).toBeInTheDocument();
+  });
+
+  it("retains existing cards when loading another page fails", async () => {
+    const error = new Error("Page temporarily unavailable");
+    mockFetchNextPage.mockRejectedValueOnce(error);
+    mockCityQuery.mockReturnValue({
+      data: { items: [item], duty_coverage: { status: "fresh" } },
+      isLoading: false,
+      hasNextPage: true,
+      error,
+      isFetchNextPageError: true,
+    });
+    render(<ProductCityList citySlug="athina" time="now" />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Φόρτωση περισσότερων" }),
+    );
+    const { toast } = jest.requireMock("sonner") as {
+      toast: { error: jest.Mock };
+    };
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByText(item.name)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("asks for location before declaring an empty nearby result", () => {
+    mockNearbyQuery.mockReturnValue({
+      hasLocation: false,
+      isLoading: false,
+      error: null,
+    });
+    render(<ProductNearbyList />);
+    expect(
+      screen.getByRole("button", { name: "Εντοπισμός τοποθεσίας" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Δεν υπάρχουν εφημερεύοντα/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not report a cancelled page request as a loading failure", async () => {
+    mockFetchNextPage.mockRejectedValueOnce(new CancelledError());
+    mockCityQuery.mockReturnValue({
+      data: { items: [item], duty_coverage: { status: "fresh" } },
+      isLoading: false,
+      hasNextPage: true,
+      error: null,
+    });
+    render(<ProductCityList citySlug="athina" time="now" />);
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Φόρτωση περισσότερων" }),
+      );
+    });
+    const { toast } = jest.requireMock("sonner") as {
+      toast: { error: jest.Mock };
+    };
+    expect(mockFetchNextPage).toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

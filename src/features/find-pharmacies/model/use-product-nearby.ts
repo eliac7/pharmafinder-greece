@@ -25,11 +25,21 @@ export function useProductNearbyPharmacies() {
 
   const normalizedRadius = normalizeRadius(radius);
 
-  return useQuery({
-    queryKey: ["product-nearby-pharmacies", latitude, longitude, time, normalizedRadius],
-    queryFn: () => queryNearbyAction(latitude!, longitude!, normalizedRadius, time),
-    enabled: latitude != null && longitude != null,
+  const hasLocation = latitude != null && longitude != null;
+  const query = useQuery({
+    queryKey: [
+      "product-nearby-pharmacies",
+      latitude,
+      longitude,
+      time,
+      normalizedRadius,
+    ],
+    queryFn: () =>
+      queryNearbyAction(latitude!, longitude!, normalizedRadius, time),
+    enabled: hasLocation,
     staleTime: 60_000,
     retry: false,
   });
+
+  return { ...query, radius: normalizedRadius, time, hasLocation };
 }

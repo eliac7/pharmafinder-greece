@@ -1,15 +1,10 @@
-import type { ActionPublicDetail } from "../api/product-actions.api";
+import type { ActionPublicDetail } from "../model/product-action-types";
 import type { Pharmacy } from "../model/types";
 import { dutyPeriodsToPharmacyHours } from "./status";
 
 /** Build the presentation model for a pharmacy from its public detail DTO. */
-export function actionDetailToPharmacy(
-  detail: ActionPublicDetail,
-): Pharmacy {
-  const slugSegment = detail.canonical_path
-    .split("/")
-    .pop()
-    ?.split("--")[0];
+export function actionDetailToPharmacy(detail: ActionPublicDetail): Pharmacy {
+  const slugSegment = detail.canonical_path.split("/").pop()?.split("--")[0];
 
   return {
     public_id: detail.public_id,
