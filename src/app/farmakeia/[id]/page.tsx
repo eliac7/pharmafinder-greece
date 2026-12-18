@@ -24,6 +24,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     },
     openGraph: {
       url: `${process.env.NEXT_PUBLIC_APP_URL}${getPharmacyCanonicalPath(pharmacy)}`,
+      images: [{ url: "/og-image.jpg", alt: "PharmaFinder Greece" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      images: [{ url: "/og-image.jpg", alt: "PharmaFinder Greece" }],
     },
   };
 }
